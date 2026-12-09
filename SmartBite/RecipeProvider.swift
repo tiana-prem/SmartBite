@@ -18,7 +18,7 @@ struct MealDBProvider: RecipeProvider {
     func search(ingredients: [String]) async throws -> [RecipeMatch] {
         let available = Set(ingredients.map(IngredientNames.normalize))
         return try await RecipeService.shared.recipes().compactMap { recipe in
-            let missing = recipe.ingredients.filter { !available.contains(IngredientNames.normalize($0.name)) }.map(\.name)
+            let missing = recipe.ingredients.filter { !IngredientNames.isAvailable($0.name, pantry: available) }.map(\.name)
             let used = recipe.ingredients.count - missing.count
             guard used > 0, missing.count <= 2 else { return nil }
             return RecipeMatch(recipe: recipe, missing: missing, usedCount: used)

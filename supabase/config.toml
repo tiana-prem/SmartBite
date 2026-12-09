@@ -1,0 +1,4 @@
+project_id = "smartbite"
+
+[functions.smartbite-api]
+verify_jwt = true

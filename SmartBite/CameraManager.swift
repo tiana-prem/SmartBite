@@ -51,6 +51,7 @@ class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
             [weak self] in
             guard let self = self else{return}
             
+            if self.isSessionRunning { return }
             self.session.beginConfiguration()
             self.session.sessionPreset = .photo
             
@@ -87,7 +88,7 @@ class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
             guard let self = self else { return }
             
             let settings = AVCapturePhotoSettings()
-            settings.flashMode = .auto //depends on the lighting
+            settings.flashMode = .off //depends on the lighting
             if self.photoOutput.isHighResolutionCaptureEnabled {
                 settings.isHighResolutionPhotoEnabled = true //default
             }
@@ -108,7 +109,7 @@ class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
         
         DispatchQueue.main.async { //must occur on main thread
             [weak self] in
-            self?.capturedImages.append(IdentifiableImage(image: uiImage))
+            if let self, self.capturedImages.count < 3 { self.capturedImages.append(IdentifiableImage(image: uiImage)) }
         }
     }
 }

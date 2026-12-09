@@ -2,10 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SmartBite uses your microphone when you tap voice input to dictate ingredients.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>SmartBite turns spoken ingredients into text. Speech may be processed by Apple when on-device recognition is unavailable.</string>
 </dict>
 </plist>

@@ -1,0 +1,7 @@
+
+# Provider secrets and local Supabase state
+supabase/functions/.env
+supabase/.temp/
+.env
+.env.*
+!.env.example

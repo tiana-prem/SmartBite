@@ -11,7 +11,7 @@ import SwiftUI
 struct SmartBiteApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            SmartBiteLaunchView()
         }
     }
 }

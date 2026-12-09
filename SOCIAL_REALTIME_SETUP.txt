@@ -1,0 +1,15 @@
+SmartBite social update
+
+1. Open your existing Supabase project → SQL Editor → New query.
+2. Paste and run all of supabase/007_social_realtime.sql. Earlier migrations 001–006 must already be applied. This adds requests, activity, preferences, triggers, and Realtime publication membership. It retains existing connections and requires acceptance for new ones.
+3. Build/run the updated /Users/tianaprem/SmartBite/SmartBite.xcodeproj.
+4. Test using two signed-in accounts on separate devices/simulators:
+   - A searches for B's username and sends a request; B sees Requests and Activity update.
+   - B accepts; both can open each other's profile and posts.
+   - Open the same post. Add/like a comment on one device; the other updates without pulling to refresh. Keep an unsent draft on the other device and confirm it survives.
+   - Mark activity read, change notification preferences, reconnect after briefly going offline, and remove a friend. Confirm private posts are no longer visible after removal.
+   - Ingredients → reset arrow → Cancel keeps the list; Reset ingredients clears it.
+
+Notifications are in-app only, not lock-screen/APNs push. Latest 100 posts/activity items are shown. Existing one-way connections remain compatible; new requests create mutual friendships.
+
+Validation: Swift typecheck passed and Xcode device build succeeded. Live two-account Realtime verification requires the migration and signed-in sessions. SQL regression test supabase/tests/social_realtime.sql is provided for a test Supabase project; it rolls back its fixtures. It has not been executed here (no local PostgreSQL runtime).

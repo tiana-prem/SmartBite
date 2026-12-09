@@ -12,114 +12,110 @@ struct IngredientPortrait: View {
             if let image = phase.image {
                 image.resizable().scaledToFit().padding(5)
             } else {
-                Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.35, weight: .medium)).foregroundStyle(.secondary)
+                Image(systemName: "carrot").font(.system(size: size * 0.45)).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
-        .background(Color(.secondarySystemBackground), in: Circle())
-        .clipShape(Circle()).accessibilityHidden(true)
+        .background(BiteStyle.sage, in: RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
     }
 }
 
 struct IngredientsView: View {
+    @EnvironmentObject private var social: SocialStore
     let images: [IdentifiableImage]
-    @State private var ingredients: [String] = []
+    @EnvironmentObject private var store: SmartBiteStore
+    private var ingredients: [String] { store.pantry }
     @State private var entry = ""
+    @State private var confirmingReset = false
+    @StateObject private var dictation = IngredientDictation()
+    @State private var dictationPrefix = ""
+    @Environment(\.scenePhase) private var scenePhase
     @State private var filter = ""
+    @State private var searching = false
+    @State private var category = "All"
     @State private var isIdentifying = false
     @State private var hasStarted = false
     @State private var identificationError: String?
     @FocusState private var entryFocused: Bool
-    private let accent = Color(red: 0.12, green: 0.32, blue: 0.24)
-    private var visibleIngredients: [String] {
-        ingredients.filter { filter.isEmpty || $0.localizedCaseInsensitiveContains(filter) }
-    }
-
+    @FocusState private var searchFocused: Bool
+    private let accent = BiteStyle.green
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find an added ingredient", text: $filter)
-                if !filter.isEmpty {
-                    Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(14).background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal, 20).padding(.bottom, 16)
-
-            HStack(spacing: 12) {
-                IngredientPortrait(name: "pear", size: 54)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Add ingredients").font(.subheadline.weight(.semibold))
-                    TextField("e.g. eggs, milk, flour", text: $entry)
-                        .textInputAutocapitalization(.never).submitLabel(.done)
-                        .focused($entryFocused).onSubmit(addIngredients)
-                }
-                Button(action: addIngredients) {
-                    Image(systemName: "plus").font(.title3.weight(.medium))
-                        .frame(width: 44, height: 44).background(accent, in: Circle()).foregroundStyle(.white)
-                }.disabled(IngredientNames.parse(entry).isEmpty)
-                    .opacity(IngredientNames.parse(entry).isEmpty ? 0.45 : 1)
-                    .accessibilityLabel("Add ingredients")
-            }
-            .padding(14).background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 20)
-
+        VStack(spacing: 14) {
             HStack {
-                Text("Added ingredients").font(.headline)
-                Text("\(ingredients.count)").foregroundStyle(.secondary)
-                Spacer()
-            }.padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 8)
-
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    if isIdentifying { ProgressView("Identifying ingredients…").padding() }
-                    if let identificationError {
-                        Text(identificationError).font(.subheadline).foregroundStyle(.secondary).padding(.vertical)
-                        Button("Retry photo") { Task { await identify() } }.disabled(isIdentifying)
-                    }
-                    if visibleIngredients.isEmpty {
-                        Text(ingredients.isEmpty ? "Add items above or use the Scan tab." : "No ingredients match your search.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 20)
-                    }
-                    ForEach(visibleIngredients, id: \.self) { ingredient in
-                        HStack(spacing: 14) {
-                            IngredientPortrait(name: ingredient)
-                            Text(ingredient.capitalized).font(.body)
-                            Spacer()
-                            Button { ingredients.removeAll { $0 == ingredient } } label: {
-                                Image(systemName: "minus.circle").foregroundStyle(.secondary).frame(width: 44, height: 44)
-                            }.accessibilityLabel("Remove \(ingredient)")
-                        }.padding(.vertical, 10)
-                        Divider().padding(.leading, 62)
-                    }
-                }.padding(.horizontal, 20)
-            }.scrollDismissesKeyboard(.interactively)
-        }
-        .background(Color(.systemBackground))
-        .safeAreaInset(edge: .bottom) {
-            NavigationLink { RecipeResultsView(ingredients: ingredients) } label: {
-                HStack {
-                    Text("Find recipes").fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "arrow.right")
-                }.padding(17).background(accent, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+                BiteHeader(title: "Ingredients")
+                Button { confirmingReset = true } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Reset ingredients").disabled(ingredients.isEmpty || isIdentifying)
             }
-            .disabled(ingredients.isEmpty).opacity(ingredients.isEmpty ? 0.45 : 1)
-            .padding(.horizontal, 20).padding(.vertical, 10).background(Color(.systemBackground))
-        }
-        .navigationTitle("Ingredients").navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard !hasStarted else { return }
-            hasStarted = true
-            if !images.isEmpty { await identify() }
-        }
+            HStack(spacing: 10) {
+                TextField("Add an ingredient", text: $entry).biteField().submitLabel(.done).focused($entryFocused).onSubmit(addIngredients)
+                Button {
+                    if dictation.recording || dictation.requesting { dictation.stop() }
+                    else { entryFocused = false; dictationPrefix = entry; Task { await dictation.start() } }
+                } label: {
+                    Image(systemName: dictation.recording ? "stop.circle.fill" : "mic.fill")
+                        .font(.system(size: 20)).frame(width: 44, height: 44)
+                        .foregroundStyle(dictation.recording ? .red : BiteStyle.green)
+                }.accessibilityLabel(dictation.recording || dictation.requesting ? "Stop voice input" : "Dictate ingredients")
+                Button("Add", action: addIngredients).buttonStyle(BitePill()).disabled(IngredientNames.parse(entry).isEmpty)
+            }
+            if dictation.recording || dictation.requesting {
+                HStack { ProgressView(); Text(dictation.requesting ? "Requesting microphone access…" : "Listening… Say items separated by ‘and’ or ‘comma’.").font(.footnote); Spacer() }
+            }
+            if let error = dictation.error { Text(error).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+            if searching {
+                TextField("Search your fridge", text: $filter).biteField()
+                    .focused($searchFocused).autocorrectionDisabled().submitLabel(.search)
+                    .onSubmit { searchFocused = false }
+                    .task { searchFocused = true }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(["All", "Produce", "Dairy and eggs", "Pantry"], id: \.self) { item in
+                        Button { category = item } label: {
+                            Text(item).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 13).padding(.vertical, 10)
+                                .foregroundStyle(category == item ? .white : BiteStyle.ink)
+                                .background(category == item ? BiteStyle.ink : BiteStyle.sage, in: Capsule())
+                        }.buttonStyle(.plain).accessibilityAddTraits(category == item ? .isSelected : [])
+                    }
+                }
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if isIdentifying { ProgressView("Identifying ingredients…").padding() }
+                    if let identificationError { Text(identificationError).font(.subheadline); Button("Retry photo") { Task { await identify() } }.disabled(isIdentifying) }
+                    if ingredients.isEmpty { Text("Your fridge starts here. Add an item or scan a shelf.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(30).biteCard() }
+                    IngredientRows(ingredients: ingredients, filter: filter, category: category) { ingredient in
+                        store.pantry.removeAll { $0 == ingredient }
+                    }.equatable()
+
+                }
+            }.scrollDismissesKeyboard(.interactively)
+            Button { store.showRecipes() } label: {
+                Text("See recipes you can make").frame(maxWidth: .infinity)
+            }.buttonStyle(BitePill()).disabled(ingredients.isEmpty).opacity(ingredients.isEmpty ? 0.5 : 1)
+        }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16).background(BiteStyle.cream)
+            .confirmationDialog("Clear your ingredient list?", isPresented: $confirmingReset, titleVisibility: .visible) {
+                Button("Reset ingredients", role: .destructive) {
+                    dictation.stop(); store.pantry = []; entry = ""; filter = ""; category = "All"; dictationPrefix = ""
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("This removes all ingredients from this device. Your saved recipes and posts stay saved.") }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button { entryFocused = false; searching.toggle(); if !searching { searchFocused = false; filter = "" } } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Search ingredients") } }
+            .onChange(of: dictation.transcript) { _, text in
+                guard !text.isEmpty else { return }
+                let spoken = IngredientNames.spokenList(text)
+                entry = dictationPrefix.isEmpty ? spoken : dictationPrefix + ", " + spoken
+            }
+            .onDisappear { dictation.stop() }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { dictation.stop() } }
+            .task { guard !hasStarted else { return }; hasStarted = true; if !images.isEmpty { await identify() } }
     }
 
     private func addIngredients() {
-        ingredients = IngredientNames.parse((ingredients + [entry]).joined(separator: ","))
+        dictation.stop()
+        store.pantry = IngredientNames.parse((ingredients + [entry]).joined(separator: ","))
         entry = ""
         filter = ""
         entryFocused = false
@@ -129,44 +125,55 @@ struct IngredientsView: View {
         isIdentifying = true
         identificationError = nil
         defer { isIdentifying = false }
-        let result = await ingredientIdentify().analyzeObject(images: images)
-        guard !Task.isCancelled else { return }
-        if result.lowercased().hasPrefix("error") || ["unknown", "unkonwn"].contains(result.lowercased()) {
-            identificationError = "Couldn’t identify these photos. Check that your local AI server is running, or enter ingredients manually."
-        } else {
-            let detected = IngredientNames.parse(result)
+        do {
+            let result = try await ingredientIdentify(social: social).analyzeObject(images: images)
+            try Task.checkCancellation()
+            let detected = IngredientNames.parse(result.joined(separator: ", "))
             if detected.isEmpty { identificationError = "No ingredients were identified. Try another photo or add them manually." }
-            ingredients = IngredientNames.parse((ingredients + detected).joined(separator: ","))
-        }
+            store.pantry = IngredientNames.parse((ingredients + detected).joined(separator: ","))
+        } catch is CancellationError { }
+        catch { identificationError = error.localizedDescription }
+
     }
 
 }
 
-struct RecipeDetailView: View {
-    let recipe: Recipe
+// Focus and keyboard layout changes should not rebuild every ingredient photo.
+private struct IngredientRows: View, Equatable {
+    let ingredients: [String]
+    let filter: String
+    let category: String
+    let remove: (String) -> Void
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.ingredients == rhs.ingredients && lhs.filter == rhs.filter && lhs.category == rhs.category
+    }
+    private static let dairy = ["egg", "milk", "cheese", "feta", "yogurt", "butter", "cream", "mozzarella", "parmesan", "paneer"]
+    private static let produce = ["spinach", "tomato", "onion", "potato", "pepper", "lettuce", "carrot", "broccoli", "apple", "lemon", "garlic", "avocado", "mushroom", "kale", "basil", "cucumber", "celery", "zucchini"]
+    private var rows: [String] {
+        var grouped: [String: [String]] = [:]
+        for name in ingredients where filter.isEmpty || name.localizedCaseInsensitiveContains(filter) {
+            let value = name.lowercased()
+            let group = Self.dairy.contains(where: value.contains) ? "Dairy and eggs" : (Self.produce.contains(where: value.contains) ? "Produce" : "Pantry")
+            if category == "All" || group == category { grouped[group, default: []].append(name) }
+        }
+        return ["Produce", "Dairy and eggs", "Pantry"].flatMap { grouped[$0] ?? [] }
+    }
     var body: some View {
-        List {
-            Section {
-                AsyncImage(url: recipe.imageURL) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: { ProgressView() }
-                Text(recipe.name).font(.title.bold())
-                Text(recipe.category).foregroundStyle(.secondary)
+        let visible = rows
+        LazyVStack(spacing: 0) {
+            ForEach(visible, id: \.self) { ingredient in
+                HStack(alignment: .center, spacing: 12) {
+                    IngredientPortrait(name: ingredient, size: 44)
+                    Text(ingredient.capitalized).font(.system(size: 16, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { remove(ingredient) } label: {
+                        Image(systemName: "minus").font(.system(size: 14))
+                            .frame(width: 32, height: 32).background(BiteStyle.sage, in: Circle())
+                            .frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Remove \(ingredient)")
+                }.padding(.vertical, 8).frame(minHeight: 60)
+                if ingredient != visible.last { Divider().padding(.leading, 56) }
             }
-            Section("Ingredients") {
-                ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                    HStack {
-                        Text(ingredient.name.capitalized)
-                        Spacer()
-                        Text(ingredient.measure).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section("Instructions") { Text(recipe.instructions) }
-            Section {
-                if let source = recipe.sourceURL { Link("View original recipe", destination: source) }
-                Text("Recipe provided by \(recipe.providerName)").font(.caption).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("Recipe").navigationBarTitleDisplayMode(.inline)
+        }.frame(maxWidth: .infinity)
     }
 }
